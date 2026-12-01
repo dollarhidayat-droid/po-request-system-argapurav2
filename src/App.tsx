@@ -7597,7 +7597,7 @@ function TrendChart({
   poLo,
   poAvg,
 }: {
-  data: { l: string; t: number; n: number; m: number }[];
+  data: { l: string; t: number; n: number; m: number; a: number; w: number }[]; // a = nilai Approved, w = nilai Menunggu Approval (a + w = t)
   sel: number | null;
   onPick: (m: number | null) => void;
   avgSub: string;
@@ -7674,6 +7674,14 @@ function TrendChart({
           <linearGradient id="tbS" x1="0" y1="0" x2="0" y2="1">
             <stop offset="0" stopColor="#52a9f8" />
             <stop offset="1" stopColor="#1456c8" />
+          </linearGradient>
+          <linearGradient id="tbG" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stopColor="#6fdca9" />
+            <stop offset="1" stopColor="#22b573" />
+          </linearGradient>
+          <linearGradient id="tbY" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stopColor="#ffdc7f" />
+            <stop offset="1" stopColor="#f5b82e" />
           </linearGradient>
           <linearGradient id="tgl" x1="0" y1="0" x2="0" y2="1">
             <stop offset="0" stopColor="#fff" stopOpacity=".85" />
@@ -7769,27 +7777,40 @@ function TrendChart({
           let ly = tall ? y + 16 : y - 5;
           if (tall && Math.abs(Yn(d.n) - (ly - 4)) < 13) ly = Yn(d.n) + 17;
           ly = Math.min(ly, T + ph - 6);
+          // batang bertumpuk sesuai status: Approved (hijau) di bawah, Menunggu Approval (kuning) di atas
+          const hA = d.t > 0 ? (h * d.a) / d.t : 0;
+          const yA = T + ph - hA;
+          const topWait = d.w > 0; // segmen paling atas berwarna kuning
           return (
             <g
               key={'b' + i}
               className="gbar"
               style={{ animationDelay: `${i * 70}ms` }}
             >
+              <clipPath id={'tbc' + i}>
+                <path d={p} />
+              </clipPath>
+              <g clipPath={`url(#tbc${i})`} opacity={on ? 1 : 0.8}>
+                <rect x={x} y={y} width={bwid} height={h} fill="url(#tbY)" />
+                {hA > 0 && (
+                  <rect x={x} y={yA} width={bwid} height={hA} fill="url(#tbG)" />
+                )}
+              </g>
               <path
                 d={p}
-                fill={on ? 'url(#tbS)' : 'url(#tbA)'}
+                fill="none"
                 stroke="#fff"
                 strokeOpacity=".85"
                 strokeWidth={1}
               />
-              <path d={p} fill="url(#tgl)" opacity={on ? 0.5 : 1} />
+              <path d={p} fill="url(#tgl)" opacity={on ? 0.5 : 0.8} />
               <path d={p} fill="url(#tsd)" />
               <text
                 x={X(i)}
                 y={ly}
                 textAnchor="middle"
                 className="bv"
-                fill={on && tall ? '#fff' : '#2a5ca8'}
+                fill={tall ? (topWait ? '#6b4a00' : '#fff') : '#12315f'}
               >
                 {shortX(d.t)}
               </text>
@@ -8444,6 +8465,8 @@ function Dashboard({
       t: a.reduce((x, p) => x + nomOf(p), 0),
       n: a.length,
       m: idx,
+      a: a.filter(isSigned).reduce((x, p) => x + nomOf(p), 0),
+      w: a.filter(isSignWait).reduce((x, p) => x + nomOf(p), 0),
     };
   });
 
@@ -8703,9 +8726,15 @@ function Dashboard({
           right={
             <span className="lg2">
               <span>
-                <i />
+                <i className="gr" />
                 <em>
-                  Nilai PO<small>(Rp Juta)</small>
+                  Approved<small>(Rp Juta)</small>
+                </em>
+              </span>
+              <span>
+                <i className="yl" />
+                <em>
+                  Menunggu<small>(Rp Juta)</small>
                 </em>
               </span>
               <span>
@@ -15161,6 +15190,7 @@ th,td{border-color:rgba(160,195,235,.45)}
 .lg2 em{font-style:normal;font-weight:600}
 .lg2 em small{display:block;color:var(--mute);font-weight:500;font-size:10.5px}
 .lg2 i{display:inline-block;width:18px;height:12px;border-radius:4px;background:linear-gradient(180deg,#cfe4ff,#9cc6f7);border:1px solid rgba(255,255,255,.9);flex:none}
+.lg2 i.gr{background:linear-gradient(180deg,#6fdca9,#22b573)}.lg2 i.yl{background:linear-gradient(180deg,#ffdc7f,#f5b82e)}
 .lg2 i.ln{width:22px;height:2px;border:0;border-radius:2px;background:#1b4fbf;position:relative;overflow:visible}
 .lg2 i.ln::after{content:"";position:absolute;left:50%;top:50%;width:9px;height:9px;margin:-4.5px 0 0 -4.5px;border-radius:50%;background:#1b4fbf;border:2px solid #fff;box-sizing:border-box}
 .trend .ax{font-size:10px;fill:#5b6f90}.trend .axt{font-size:10.5px;font-weight:600;fill:#4d6285}
