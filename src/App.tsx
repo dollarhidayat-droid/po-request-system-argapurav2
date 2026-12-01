@@ -7676,11 +7676,13 @@ function TrendChart({
             <stop offset="1" stopColor="#1456c8" />
           </linearGradient>
           <linearGradient id="tbG" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stopColor="#6fdca9" />
+            <stop offset="0" stopColor={lite('#22b573', 0.45)} />
+            <stop offset=".6" stopColor="#22b573" />
             <stop offset="1" stopColor="#22b573" />
           </linearGradient>
           <linearGradient id="tbY" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stopColor="#ffdc7f" />
+            <stop offset="0" stopColor={lite('#f5b82e', 0.45)} />
+            <stop offset=".6" stopColor="#f5b82e" />
             <stop offset="1" stopColor="#f5b82e" />
           </linearGradient>
           <linearGradient id="tgl" x1="0" y1="0" x2="0" y2="1">
@@ -7785,7 +7787,10 @@ function TrendChart({
             <g
               key={'b' + i}
               className="gbar"
-              style={{ animationDelay: `${i * 70}ms` }}
+              style={{
+                animationDelay: `${i * 70}ms`,
+                filter: 'hue-rotate(calc(var(--hd, 0deg) * -1))', // batalkan pergeseran warna tema pada .trend agar hijau/kuning sama persis dengan pie
+              }}
             >
               <clipPath id={'tbc' + i}>
                 <path d={p} />
@@ -7810,7 +7815,7 @@ function TrendChart({
                 y={ly}
                 textAnchor="middle"
                 className="bv"
-                fill={tall ? (topWait ? '#6b4a00' : '#fff') : '#12315f'}
+                fill={tall ? (topWait ? '#6b4a00' : '#000') : '#12315f'}
               >
                 {shortX(d.t)}
               </text>
@@ -15190,7 +15195,7 @@ th,td{border-color:rgba(160,195,235,.45)}
 .lg2 em{font-style:normal;font-weight:600}
 .lg2 em small{display:block;color:var(--mute);font-weight:500;font-size:10.5px}
 .lg2 i{display:inline-block;width:18px;height:12px;border-radius:4px;background:linear-gradient(180deg,#cfe4ff,#9cc6f7);border:1px solid rgba(255,255,255,.9);flex:none}
-.lg2 i.gr{background:linear-gradient(180deg,#6fdca9,#22b573)}.lg2 i.yl{background:linear-gradient(180deg,#ffdc7f,#f5b82e)}
+.lg2 i.gr{background:#22b573;filter:none!important}.lg2 i.yl{background:#f5b82e;filter:none!important}
 .lg2 i.ln{width:22px;height:2px;border:0;border-radius:2px;background:#1b4fbf;position:relative;overflow:visible}
 .lg2 i.ln::after{content:"";position:absolute;left:50%;top:50%;width:9px;height:9px;margin:-4.5px 0 0 -4.5px;border-radius:50%;background:#1b4fbf;border:2px solid #fff;box-sizing:border-box}
 .trend .ax{font-size:10px;fill:#5b6f90}.trend .axt{font-size:10.5px;font-weight:600;fill:#4d6285}
