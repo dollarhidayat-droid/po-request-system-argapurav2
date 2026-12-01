@@ -1466,7 +1466,6 @@ function SideFx() {
 /** Logo login: video logo diputar sekali -> setelah selesai, video memudar & logo asli (latar putih, unggahan admin) masuk dengan efek transisi
  *  -> ditahan LOGO_HOLD ms -> kembali memutar video dari awal, berulang terus. Ubah LOGO_HOLD untuk mengatur jeda. */
 const ADMIN_ONLY = new Set(['all', 'doc', 'users', 'history', 'setting']); // Semua Pengajuan, Dokumen PO, Verifikasi User, Change History, Pengaturan
-const IDLE_MS = 2 * 60 * 1000; // batas tanpa aktivitas sebelum auto-logout (2 menit)
 const LOGO_HOLD = 3000; // jeda logo tampil (ms) setelah transisi masuk selesai
 const LOGO_FADE = 900; // lama transisi (ms), samakan dengan .al-swap di CSS
 function LoginLogo({ src, leaving }: { src: string; leaving: boolean }) {
@@ -1599,19 +1598,6 @@ function Auth({
     dept: '',
   });
   const [msg, setMsg] = useState('');
-  useEffect(() => {
-    // tampilkan alasan bila keluar otomatis karena tidak aktif
-    try {
-      if (sessionStorage.getItem('po_idle')) {
-        sessionStorage.removeItem('po_idle');
-        setMsg(
-          'Anda otomatis keluar karena tidak ada aktivitas selama 2 menit. Silakan masuk kembali.'
-        );
-      }
-    } catch {
-      /* abaikan */
-    }
-  }, []);
   const [show, setShow] = useState(false);
   const set = (k: string, v: string) => setF((x) => ({ ...x, [k]: v }));
 
@@ -5130,22 +5116,24 @@ function MasterSupplierPage({
                         )}
                       </td>
                       {(canEdit || onUse) && (
-                        <td>
-                          {onUse && (
-                            <button className="ghost" onClick={() => onUse(m)}>
-                              Buat PO
-                            </button>
-                          )}
-                          {canEdit && (
-                            <button className="ghost" onClick={() => editOne(m)}>
-                              Ubah
-                            </button>
-                          )}
-                          {canEdit && (
-                            <button className="ghost" onClick={() => del(m)}>
-                              Hapus
-                            </button>
-                          )}
+                        <td className="rowacts-td">
+                          <div className="rowacts">
+                            {onUse && (
+                              <button className="ghost" onClick={() => onUse(m)}>
+                                Buat PO
+                              </button>
+                            )}
+                            {canEdit && (
+                              <button className="ghost" onClick={() => editOne(m)}>
+                                Ubah
+                              </button>
+                            )}
+                            {canEdit && (
+                              <button className="ghost" onClick={() => del(m)}>
+                                Hapus
+                              </button>
+                            )}
+                          </div>
                         </td>
                       )}
                     </tr>
@@ -11996,10 +11984,7 @@ export default function App() {
     );
   const uPages = Math.max(1, Math.ceil(uRows.length / 15));
   const uPgSafe = Math.min(uPg, uPages);
-  const [per, setPer] = useState<PSel>(() => {
-    const d = new Date();
-    return { type: 'monthly', year: d.getFullYear(), n: d.getMonth() };
-  });
+  const [per, setPer] = useState<PSel>(null); // null = Semua periode (default dashboard)
   const [themeG, setThemeG] = useLS<number>('po_theme', 0); // tema bawaan sistem: diatur admin, tersimpan
   const syncSt = useSheetSync(
     { users, depts, taxes, units, cats, bps, msup, pos, hist, numCfg, theme: themeG, seen, brand },
@@ -12188,45 +12173,6 @@ export default function App() {
     }
   }, [me?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  /* Auto-logout: bila sudah login dan tidak ada gerakan kursor / klik / ketikan / scroll / sentuhan selama IDLE_MS, otomatis keluar. */
-  useEffect(() => {
-    if (!me) return;
-    let t = 0;
-    const out = () => {
-      try {
-        sessionStorage.setItem('po_idle', '1');
-      } catch {
-        /* abaikan */
-      }
-      setSid('');
-      setPage('');
-      setThemeU(null);
-      setThOpen(false);
-      setUm(false);
-    };
-    const reset = () => {
-      clearTimeout(t);
-      t = window.setTimeout(out, IDLE_MS);
-    };
-    const evs = [
-      'mousemove',
-      'mousedown',
-      'keydown',
-      'wheel',
-      'scroll',
-      'touchstart',
-      'touchmove',
-      'pointerdown',
-    ];
-    evs.forEach((e) =>
-      window.addEventListener(e, reset, { passive: true, capture: true })
-    );
-    reset();
-    return () => {
-      clearTimeout(t);
-      evs.forEach((e) => window.removeEventListener(e, reset, true));
-    };
-  }, [me?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   /** Supplier yang diketik di form PO otomatis masuk Master Supplier (bila belum ada) dan ikut tersinkron ke semua user.
       Bila sudah ada, hanya kolom yang masih kosong yang dilengkapi; data lama tidak ditimpa. */
   const autoSupplier = (p: PO) => {
@@ -14551,7 +14497,9 @@ button{font:inherit;cursor:pointer;border-radius:10px;border:1px solid var(--lin
 .mschip.ok{background:#e4f6ec;color:#157347}.mschip.warn{background:#fff3d6;color:#8a5b00}
 .msmiss{color:#8a5b00;font-size:12px;font-weight:600}.msok{color:#157347;font-size:12.5px;font-weight:700}
 .msuse{padding:4px 14px;border-radius:12px;font-size:12.5px;font-weight:700;white-space:nowrap}
-.mst-t td .ghost+.ghost{margin-left:6px}
+.mst-t .rowacts-td{width:1%;vertical-align:middle}
+.rowacts{display:flex;flex-direction:column;align-items:stretch;gap:6px;width:96px}
+.rowacts button{width:100%;margin:0;justify-content:center;text-align:center;white-space:nowrap}
 /* ---- Supplier BP ---- */
 .bpbox{border:1px solid var(--line);border-radius:14px;background:#f6faff;padding:14px 16px;margin-bottom:16px}
 .bpbox>b{display:block;margin-bottom:10px;color:#0d2a57}.bpbox p{margin:8px 0 0}
