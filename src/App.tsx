@@ -908,6 +908,30 @@ function useLS<T>(key: string, init: T) {
   return [s, setS] as const;
 }
 
+/** Sesi login per tab/jendela: login atau keluar di tab lain (mis. mencoba akun user di tab lain) TIDAK ikut mengeluarkan
+    atau mengganti akun di tab ini. Sesi bertahan saat muat ulang dan saat browser dibuka lagi; hanya berakhir bila menekan Keluar. */
+function useSession() {
+  const [sid, setSid] = useState<string>(() => {
+    try {
+      const own = sessionStorage.getItem('po_session');
+      if (own !== null) return JSON.parse(own) as string;
+      const r = localStorage.getItem('po_session');
+      return r ? (JSON.parse(r) as string) : '';
+    } catch {
+      return '';
+    }
+  });
+  useEffect(() => {
+    try {
+      sessionStorage.setItem('po_session', JSON.stringify(sid));
+      localStorage.setItem('po_session', JSON.stringify(sid));
+    } catch {
+      /* abaikan */
+    }
+  }, [sid]);
+  return [sid, setSid] as const;
+}
+
 /** ID unik (UUID acak) agar banyak user/PO/catatan tidak pernah bentrok. */
 const newId = (prefix: string) =>
   prefix +
@@ -11870,7 +11894,7 @@ function SyncChip({ st }: { st: SyncStatus }) {
 export default function App() {
   const [users, setUsers] = useLS<User[]>('po_users', [ADMIN]);
   const [pos, setPos] = useLS<PO[]>('po_list', []);
-  const [sid, setSid] = useLS<string>('po_session', '');
+  const [sid, setSid] = useSession();
   const [brand, setBrand] = useLS<Brand>('po_brand', BRAND0);
   const [catsRaw, setCatsRaw] = useLS<(Cat | string)[]>('po_cats', DEF_CATS); // data lama (string[]) otomatis dikonversi
   useEffect(() => {
