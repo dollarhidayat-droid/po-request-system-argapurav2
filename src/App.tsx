@@ -9261,13 +9261,6 @@ function Dashboard({
 }
 
 /* ================= HALAMAN SEMUA PENGAJUAN (admin) ================= */
-const monthRange = () => {
-  const n = new Date();
-  return {
-    from: ymd(new Date(n.getFullYear(), n.getMonth(), 1)),
-    to: ymd(new Date(n.getFullYear(), n.getMonth() + 1, 0)),
-  };
-};
 const ymdLabel = (s: string, empty: string) =>
   s
     ? new Date(s + 'T00:00:00').toLocaleDateString('id-ID', {
@@ -9436,11 +9429,11 @@ function AllPage({
   onViewForm?: (p: PO) => void; // admin: buka form isian PO (mode lihat saja)
   onAllowReprint?: (no: string) => void;
 }) {
-  const fromLink = !!(init.dept || init.stat || init.q); // dibuka dari tautan "Lihat Semua"/pencarian: tampilkan semua periode
-  const def = monthRange();
+  // Default periode = SEMUA (kosong): tanggal Awal & Akhir dikosongkan, sehingga semua PO tampil.
+  const def = { from: '', to: '' };
   const f0 = {
-    from: fromLink ? '' : def.from,
-    to: fromLink ? '' : def.to,
+    from: def.from,
+    to: def.to,
     dept: init.dept,
     by: '',
     stat: init.stat,
@@ -9474,7 +9467,14 @@ function AllPage({
     (!f.by || p.by === f.by) &&
     (!f.stat || poState(p) === f.stat);
   const inR = (p: PO, from: string, to: string) => {
-    const k = ymd(new Date(p.iso));
+    if (!from && !to) return true; // periode semua: jangan saring berdasarkan tanggal
+    let k = ymd(new Date(p.iso));
+    if (k.includes('NaN')) {
+      // format tanggal dari sheet tidak terbaca: coba ambil bagian YYYY-MM-DD, kalau tetap gagal jangan sembunyikan PO
+      const m = /^(\d{4}-\d{2}-\d{2})/.exec(String(p.iso ?? ''));
+      if (!m) return true;
+      k = m[1];
+    }
     return (!from || k >= from) && (!to || k <= to);
   };
 
@@ -9520,7 +9520,7 @@ function AllPage({
       v: String(cur.length),
       d: delta(cur.length, prv ? prv.length : null),
       dIn: 'val',
-      sub: 'vs periode sebelumnya',
+      sub: prv ? 'vs periode sebelumnya' : 'Semua periode',
     },
     {
       l: 'Jumlah Pembuat PO',
@@ -9542,7 +9542,7 @@ function AllPage({
       v: rp(total),
       d: delta(total, prv ? prv.reduce((x, p) => x + nomOf(p), 0) : null),
       dIn: 'sub',
-      sub: 'vs periode sebelumnya',
+      sub: prv ? 'vs periode sebelumnya' : 'Semua periode',
     },
     {
       l: 'Menunggu Approval',
@@ -11797,7 +11797,7 @@ function useSheetSync(
     if (!ok) return;
     const key = JSON.stringify(tables);
     if (key === last.current) return;
-    const id = window.setTimeout(() => void sync(false), 1500);
+    const id = window.setTimeout(() => void sync(false), 500);
     return () => clearTimeout(id);
   }, [tables, ok, kick]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
@@ -12129,7 +12129,22 @@ export default function App() {
     );
   }, [pos, users, setHist]);
 
-  const me = users.find((u) => u.id === sid && u.status === 'approved');
+  // Tidak ada logout otomatis: sesi hanya berakhir bila user menekan tombol Keluar,
+  // atau akunnya memang ditolak/dinonaktifkan admin. Bila daftar user sesaat tidak memuat akun
+  // (mis. sinkron Google Sheet sedang bermasalah), pakai data akun terakhir yang diketahui.
+  const lastMe = useRef<User | undefined>(undefined);
+  const meFound = sid ? users.find((u) => u.id === sid) : undefined;
+  const me: User | undefined = !sid
+    ? undefined
+    : meFound
+    ? meFound.status === 'approved'
+      ? meFound
+      : undefined
+    : lastMe.current?.id === sid
+    ? lastMe.current
+    : undefined;
+  if (me) lastMe.current = me;
+  else if (!sid) lastMe.current = undefined;
 
   // Akun demo yang sudah terlanjur ada: dinonaktifkan saat admin login (password demo sudah umum diketahui). Admin bisa mengaktifkan kembali bila perlu.
   useEffect(() => {
