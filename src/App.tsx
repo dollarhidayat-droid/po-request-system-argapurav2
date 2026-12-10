@@ -11767,16 +11767,24 @@ function useSheetSync(
             seed.Satuan = localT.Satuan ?? [];
           seeded = seed;
         }
+        // PENGAMAN SATUAN: sheet Satuan kosong/belum ada BUKAN berarti semua satuan dihapus. Tanpa ini, saat admin menambah
+        // 1 satuan, satuan lama (1-9) dianggap "dihapus di sheet" lalu hilang dan hanya tersisa satuan baru.
+        const satMissing = !(remote.Satuan ?? []).length;
+        if (satMissing) {
+          const keep = (baseT.current?.Satuan ?? []).length ? baseT.current!.Satuan : localT.Satuan ?? [];
+          seeded = { ...seeded, Satuan: keep };
+        }
         const merged =
           !baseT.current || !dirty
             ? seeded
-            : mergeTables(baseT.current, localT, remote);
+            : mergeTables(baseT.current, localT, seeded);
         const st = fromTables(merged, cur.current);
         const norm = toTables(st);
         const normKey = JSON.stringify(norm);
         const remoteKey = JSON.stringify(toTables(fromTables(remote, cur.current)));
         if (normKey !== JSON.stringify(localT)) applyState(st);
-        if (normKey === remoteKey) {
+        // sheet Satuan masih kosong padahal aplikasi punya daftar satuan: tetap kirim agar tersimpan di sheet
+        if (normKey === remoteKey && !(satMissing && (norm.Satuan ?? []).length)) {
           baseT.current = norm;
           last.current = normKey;
           break; // tidak ada yang perlu dikirim
