@@ -3558,7 +3558,9 @@ function Form({
                 {readOnly
                   ? 'Menampilkan isian pengajuan (mode lihat saja).'
                   : fixedNo
-                  ? 'Perbaikan pengajuan ditolak — nomor pengajuan tetap sama.'
+                  ? pos.find((x) => x.no === fixedNo)?.rej
+                    ? 'Perbaikan pengajuan ditolak — nomor pengajuan tetap sama.'
+                    : 'Edit pengajuan (belum di-approve admin) — nomor pengajuan tetap sama.'
                   : 'Nomor pengajuan dibuat otomatis saat request dikirim.'}
               </span>
             </div>
@@ -3571,7 +3573,7 @@ function Form({
                 <b>
                   {fixedNo ?? nextNo(pos, cfg)}{' '}
                   <em className="tag">
-                    {fixedNo ? (readOnly ? 'Lihat' : 'Perbaikan') : 'Auto'}
+                    {fixedNo ? (readOnly ? 'Lihat' : pos.find((x) => x.no === fixedNo)?.rej ? 'Perbaikan' : 'Edit') : 'Auto'}
                   </em>
                 </b>
               </div>
@@ -4071,7 +4073,7 @@ function Form({
             </button>
           )}
           <button className="pri" onClick={send}>
-            Kirim Request
+            {fixedNo && !pos.find((x) => x.no === fixedNo)?.rej ? 'Simpan Perubahan' : 'Kirim Request'}
           </button>
         </div>
         )}
@@ -4105,7 +4107,7 @@ function PoTable({
   onResend?: (p: PO) => void;
   resendOf?: (p: PO) => boolean;
   onAllowReprint?: (no: string) => void;
-  onEdit?: (p: PO) => void; // buka form terisi data PO ditolak untuk diperbaiki
+  onEdit?: (p: PO) => void; // buka form terisi data PO (ditolak, atau masih Open & belum di-approve admin) untuk diperbaiki
   onNewFrom?: (p: PO) => void; // PO Reject final: buat PO baru (nomor baru) dari data PO lama
   aksiLabel?: string; // label kolom terakhir (default 'Aksi')
 }) {
@@ -4247,11 +4249,18 @@ function PoTable({
                           </button>
                         )}
                       {onEdit &&
-                        p.rej &&
-                        !p.rejFinal &&
+                        ((p.rej && !p.rejFinal) || isWait(p)) &&
                         !lk &&
                         (resendOf ? resendOf(p) : true) && (
-                          <button className="ghost" onClick={() => onEdit(p)}>
+                          <button
+                            className="ghost"
+                            title={
+                              p.rej
+                                ? 'Perbaiki PO yang ditolak'
+                                : 'Ubah pengajuan sebelum di-approve admin'
+                            }
+                            onClick={() => onEdit(p)}
+                          >
                             Edit PO
                           </button>
                         )}
@@ -12427,13 +12436,19 @@ export default function App() {
     if (admin) return notify('Edit pengajuan hanya tersedia untuk akun user.');
     if (p.rejFinal)
       return notify('PO Reject (final) tidak bisa diedit. Buat PO baru.');
+    if (p.uid !== me.id)
+      return notify('Hanya user pembuat PO yang bisa mengedit pengajuan ini.');
+    if (!p.rej && !isWait(p))
+      return notify('PO sudah di-approve admin, tidak bisa diedit lagi.');
     setDraft(fillDraft(p));
     setFixedNo(p.no);
     setFormRO(false);
     setFk((k) => k + 1);
     setPage('form');
     notify(
-      'Perbaiki isian yang salah, lalu kirim ulang. Nomor pengajuan tetap sama.'
+      p.rej
+        ? 'Perbaiki isian yang salah, lalu kirim ulang. Nomor pengajuan tetap sama.'
+        : 'Ubah isian pengajuan, lalu simpan. Nomor pengajuan tetap sama.'
     );
   };
   // User: PO sudah di-reject final -> buka form baru terisi data lama; nomor PO baru (bertambah) dibuat otomatis.
@@ -13300,11 +13315,28 @@ export default function App() {
                         setDraft(null);
                         setFixedNo(null);
                         setFormRO(false);
-                        setPage(formRO ? 'all' : 'riwayat');
+                        const fp = pos.find((x) => x.no === fixedNo);
+                        setPage(formRO ? 'all' : fp && !fp.rej ? 'approval' : 'riwayat');
                       }
                     : undefined
                 }
                 onSubmit={(p0) => {
+                  const orig = fixedNo ? pos.find((x) => x.no === fixedNo) : undefined;
+                  if (fixedNo && orig && !orig.rej) {
+                    // Edit PO yang masih Open (belum di-approve admin): nomor & waktu submit tetap, data lain (tracking dll) dipertahankan
+                    if (!isWait(orig))
+                      return notify('PO ini sudah di-approve admin, perubahan tidak bisa disimpan.');
+                    const p = { ...orig, ...p0, no: fixedNo, iso: orig.iso, status: orig.status };
+                    setPos((l) => l.map((x) => (x.no === fixedNo ? p : x)));
+                    autoSupplier(p);
+                    logH(fixedNo, 'Pengajuan diedit oleh user sebelum di-approve admin');
+                    setDraft(null);
+                    setFixedNo(null);
+                    setFormRO(false);
+                    setPage('approval');
+                    notify(`Perubahan tersimpan: ${fixedNo}.`);
+                    return;
+                  }
                   if (fixedNo) {
                     // Perbaikan PO ditolak: PO yang sama diperbarui (nomor tetap),
                     // status penolakan dibersihkan, tercatat sebagai kirim ulang.
@@ -13414,6 +13446,9 @@ export default function App() {
                     list={scope.filter(isWait)}
                     onCopy={copy}
                     onPrint={openDoc}
+                    onEdit={admin ? undefined : editPo}
+                    resendOf={(p) => p.uid === me.id}
+                    lockedOf={lockedOf}
                   />
                 </div>
               </Card>
