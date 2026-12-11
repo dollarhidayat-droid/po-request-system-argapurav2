@@ -4164,34 +4164,30 @@ function PoTable({
                   <td>{p.by}</td>
                   <td className="num">{rp(p.total)}</td>
                   <td>
-                    <span
-                      className={
-                        'tag ' +
-                        (p.rej ? 's-rejected' : 's-' + (done ? 'Done' : 'Open'))
-                      }
-                    >
-                      {p.rej ? 'Rejected' : done ? 'Done' : 'Open'}
-                    </span>
-                    {p.rej && (
-                      <div className="note bad">
-                        {p.rejFinal ? 'PO Reject' : 'Ditolak'} {fmtDT(p.rej)}
-                        {p.rejWhy && (
+                    {p.rej ? (
+                      <HoverTip
+                        tip={
                           <>
-                            <br />
-                            Alasan: {p.rejWhy}
-                          </>
-                        )}
-                        {p.rejFinal && (
-                          <>
-                            <br />
                             <b>
-                              {p.newNo
-                                ? `Diganti PO baru: ${p.newNo}`
-                                : 'PO ini tidak bisa diedit lagi. Buat PO baru (nomor baru).'}
+                              {p.rejFinal ? 'PO Reject' : 'Ditolak'} {fmtDT(p.rej)}
                             </b>
+                            {p.rejWhy && <div>Alasan: {p.rejWhy}</div>}
+                            {p.rejFinal && (
+                              <div className="htip-b">
+                                {p.newNo
+                                  ? `Diganti PO baru: ${p.newNo}`
+                                  : 'PO ini tidak bisa diedit lagi. Buat PO baru (nomor baru).'}
+                              </div>
+                            )}
                           </>
-                        )}
-                      </div>
+                        }
+                      >
+                        <span className="tag s-rejected">Rejected</span>
+                      </HoverTip>
+                    ) : (
+                      <span className={'tag s-' + (done ? 'Done' : 'Open')}>
+                        {done ? 'Done' : 'Open'}
+                      </span>
                     )}
                     {p.prevNo && (
                       <div className="note">Pengganti PO reject {p.prevNo}</div>
@@ -9394,6 +9390,64 @@ function DateBtn({
   );
 }
 
+/** Tooltip keterangan (mis. alasan reject): muncul saat kursor diarahkan / disentuh.
+ *  Dirender lewat portal agar tidak terpotong tabel & tidak menambah tinggi baris. */
+function HoverTip({ tip, children }: { tip: ReactNode; children: ReactNode }) {
+  const [pos, setPos] = useState<{ x: number; y: number; up: boolean } | null>(null);
+  const ref = useRef<HTMLSpanElement>(null);
+  const show = () => {
+    const el = ref.current;
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    const w = Math.min(300, window.innerWidth - 16);
+    const up = r.bottom + 160 > window.innerHeight && r.top > 160;
+    setPos({
+      x: Math.max(8, Math.min(r.left + r.width / 2 - w / 2, window.innerWidth - w - 8)),
+      y: up ? r.top - 8 : r.bottom + 8,
+      up,
+    });
+  };
+  const hide = () => setPos(null);
+  useEffect(() => {
+    if (!pos) return;
+    window.addEventListener('scroll', hide, true);
+    window.addEventListener('resize', hide);
+    return () => {
+      window.removeEventListener('scroll', hide, true);
+      window.removeEventListener('resize', hide);
+    };
+  }, [pos]);
+  return (
+    <span
+      ref={ref}
+      className="htip"
+      tabIndex={0}
+      onMouseEnter={show}
+      onMouseLeave={hide}
+      onFocus={show}
+      onBlur={hide}
+      onClick={(e) => {
+        e.stopPropagation();
+        pos ? hide() : show();
+      }}
+    >
+      {children}
+      <span className="htip-i" aria-hidden="true">i</span>
+      {pos &&
+        createPortal(
+          <div
+            className={'htip-box' + (pos.up ? ' up' : '')}
+            role="tooltip"
+            style={{ left: pos.x, top: pos.y }}
+          >
+            {tip}
+          </div>,
+          document.body
+        )}
+    </span>
+  );
+}
+
 /** menu tombol "···" pada baris tabel; dirender lewat portal agar tidak terpotong tabel */
 function RowMenu({
   items,
@@ -10070,36 +10124,41 @@ function AllPage({
                           )}
                         </td>
                         <td>
-                          <span
-                            className={
-                              'tag ' +
-                              (st === 'Rejected' ? 's-rejected' : 's-' + st)
-                            }
-                          >
-                            {st}
-                          </span>
-                          {st === 'Rejected' && p.rej && (
-                            <div className="note bad">
-                              {p.rejFinal ? 'PO Reject' : 'Ditolak'}{' '}
-                              {fmtDT(p.rej)}
-                              {p.rejWhy && (
+                          {st === 'Rejected' && p.rej ? (
+                            <HoverTip
+                              tip={
                                 <>
-                                  <br />
-                                  {p.rejFinal ? 'Keterangan reject' : 'Alasan'}:{' '}
-                                  {p.rejWhy}
-                                </>
-                              )}
-                              {p.rejFinal && (
-                                <>
-                                  <br />
                                   <b>
-                                    {p.newNo
-                                      ? `Diganti PO baru: ${p.newNo}`
-                                      : 'Menunggu user membuat PO baru'}
+                                    {p.rejFinal ? 'PO Reject' : 'Ditolak'}{' '}
+                                    {fmtDT(p.rej)}
                                   </b>
+                                  {p.rejWhy && (
+                                    <div>
+                                      {p.rejFinal ? 'Keterangan reject' : 'Alasan'}:{' '}
+                                      {p.rejWhy}
+                                    </div>
+                                  )}
+                                  {p.rejFinal && (
+                                    <div className="htip-b">
+                                      {p.newNo
+                                        ? `Diganti PO baru: ${p.newNo}`
+                                        : 'Menunggu user membuat PO baru'}
+                                    </div>
+                                  )}
                                 </>
-                              )}
-                            </div>
+                              }
+                            >
+                              <span className="tag s-rejected">{st}</span>
+                            </HoverTip>
+                          ) : (
+                            <span
+                              className={
+                                'tag ' +
+                                (st === 'Rejected' ? 's-rejected' : 's-' + st)
+                              }
+                            >
+                              {st}
+                            </span>
                           )}
                           {p.prevNo && (
                             <div className="note">
@@ -14709,6 +14768,14 @@ input[type=range]{padding:0}
 .pw{position:relative}.pw input{padding-right:42px}
 .eye{position:absolute;right:4px;top:50%;transform:translateY(-50%);border:0;background:transparent;padding:4px 8px;font-size:16px;line-height:1}
 .note{font-size:12px;color:#157347;margin-top:4px;line-height:1.35}.note.bad{color:#b42318}
+.htip{display:inline-flex;align-items:center;gap:5px;cursor:help;white-space:nowrap;outline:none;border-radius:12px}
+.htip:focus-visible{box-shadow:0 0 0 2px #b42318}
+.htip-i{display:inline-grid;place-items:center;width:15px;height:15px;border-radius:50%;background:#fde8e8;color:#b42318;font:700 10px/1 Georgia,serif;font-style:italic;flex:none}
+.htip-box{position:fixed;z-index:9999;width:max-content;max-width:min(300px,calc(100vw - 16px));background:#1f2a44;color:#fff;font-size:12.5px;line-height:1.45;padding:9px 12px;border-radius:10px;box-shadow:0 10px 28px rgba(16,36,74,.28);pointer-events:none;white-space:normal;overflow-wrap:anywhere;animation:htipIn .12s ease-out}
+.htip-box.up{transform:translateY(-100%)}
+.htip-box b{display:block;color:#ffb4ad;margin-bottom:3px}
+.htip-box .htip-b{margin-top:5px;font-weight:600;color:#ffd98a}
+@keyframes htipIn{from{opacity:0}to{opacity:1}}
 .item{border:1px solid var(--line);border-radius:8px;padding:12px;margin-bottom:12px;background:#fafcff}
 .ihead{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}.ihead button{padding:4px 10px}
 .item .fld{margin:0}
