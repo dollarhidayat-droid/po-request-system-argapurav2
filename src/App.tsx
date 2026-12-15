@@ -11367,7 +11367,13 @@ function toTables(d: SyncData): STables {
           terkunci: '',
         })),
       ]),
-    Pengaturan: [{ kunci: 'tema', nilai: String(d.theme) }],
+    // Satuan & Pajak juga disimpan sebagai JSON di tabel Pengaturan (pasti tersimpan di Apps Script lama),
+    // sehingga user lain ikut menerima perubahan walau Code.gs belum mengenal sheet 'Satuan'/'Pajak'.
+    Pengaturan: [
+      { kunci: 'tema', nilai: String(d.theme) },
+      { kunci: 'satuan_json', nilai: JSON.stringify(d.units.map((x) => x.nama)) },
+      { kunci: 'pajak_json', nilai: JSON.stringify(d.taxes) },
+    ],
     Notif_Dibaca: d.seen.map((k) => ({ kunci: k })),
     Tampilan: brandRows(d.brand),
   };
@@ -11526,6 +11532,35 @@ function fromTables(t: STables, cur: SyncData): SyncData {
     const c = numCfg[f[1]] ?? (numCfg[f[1]] = {});
     c.free = [...(c.free ?? []), Number(f[2])];
   });
+  const pj = (k: string) => g('Pengaturan').find((r) => (r.kunci ?? '').trim() === k);
+  try {
+    const su = pj('satuan_json');
+    if (su && su.nilai) {
+      const a = JSON.parse(su.nilai) as unknown;
+      if (Array.isArray(a)) {
+        const u2 = a.map((x) => String(x).trim()).filter(Boolean).map((nama) => ({ nama }));
+        if (u2.length) { units.length = 0; units.push(...u2); }
+      }
+    }
+    const pa = pj('pajak_json');
+    if (pa && pa.nilai) {
+      const a = JSON.parse(pa.nilai) as Tax[];
+      if (Array.isArray(a)) {
+        const t2 = a
+          .filter((x) => x && String(x.nama ?? '').trim() && Number(x.persen) > 0)
+          .map((x, i) => ({
+            id: String(x.id || 'tx-' + i),
+            nama: String(x.nama).trim(),
+            persen: Number(x.persen),
+            tipe: x.tipe === 'kurang' ? ('kurang' as const) : ('tambah' as const),
+            aktif: x.aktif !== false,
+          }));
+        if (t2.length) { taxes.length = 0; taxes.push(...t2); }
+      }
+    }
+  } catch {
+    /* JSON rusak: pakai tabel Satuan/Pajak */
+  }
   const tm = g('Pengaturan').find((r) => r.kunci.trim() === 'tema');
   return {
     users: users.length ? users : cur.users,
@@ -11563,6 +11598,7 @@ const SYNC_KEYS: Record<string, (r: SRow) => string> = {
   Change_History: (r) => r.id || (r.iso ?? '') + '|' + (r.by ?? '') + '|' + (r.what ?? ''),
   Penomoran: (r) => r.tahun ?? '',
   Notif_Dibaca: (r) => r.kunci ?? '',
+  Pengaturan: (r) => r.kunci ?? '',
 };
 const rowSig = (r?: SRow) =>
   r
@@ -11833,11 +11869,25 @@ function useSheetSync(
           // sheet Satuan masih kosong/belum ada: isi dengan daftar satuan aplikasi (bawaan) agar tidak hilang saat satuan ditambah
           if (!(remote.Satuan ?? []).length && cur.current.units.length)
             seed.Satuan = localT.Satuan ?? [];
+          const rp = remote.Pengaturan ?? [];
+          const hasRp = (k: string) => rp.some((r) => (r.kunci ?? '').trim() === k);
+          const lp = (localT.Pengaturan ?? []).filter((r) => ['satuan_json', 'pajak_json'].includes(r.kunci));
+          const customU = JSON.stringify(cur.current.units) !== JSON.stringify(DEF_UNITS);
+          const customT = JSON.stringify(cur.current.taxes) !== JSON.stringify(DEF_TAXES);
+          // sheet belum punya daftar satuan/pajak: isi dari aplikasi. Sudah punya: ikuti sheet,
+          // kecuali daftar di browser ini sudah diubah (bukan bawaan) -> kirim daftar ini.
+          const keepRows = lp.filter(
+            (r) => !hasRp(r.kunci) || (r.kunci === 'satuan_json' ? customU : customT)
+          );
+          if (keepRows.length)
+            seed.Pengaturan = [...rp.filter((r) => !keepRows.some((k) => k.kunci === r.kunci)), ...keepRows];
           seeded = seed;
         }
         // PENGAMAN SATUAN: sheet Satuan kosong/belum ada BUKAN berarti semua satuan dihapus. Tanpa ini, saat admin menambah
         // 1 satuan, satuan lama (1-9) dianggap "dihapus di sheet" lalu hilang dan hanya tersisa satuan baru.
-        const satMissing = !(remote.Satuan ?? []).length;
+        const satMissing =
+          !(remote.Satuan ?? []).length &&
+          !(remote.Pengaturan ?? []).some((r) => (r.kunci ?? '').trim() === 'satuan_json');
         if (satMissing) {
           const keep = (baseT.current?.Satuan ?? []).length ? baseT.current!.Satuan : localT.Satuan ?? [];
           seeded = { ...seeded, Satuan: keep };
